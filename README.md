@@ -1,56 +1,78 @@
-# Welcome to your Expo app 👋
+# CalTrackAI
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Personal, offline-first Android nutrition tracker built with Expo (SDK 58), React Native 0.88 and TypeScript. There is no backend: all data stays on the device.
 
-## Get started
+## Status
 
-1. Install dependencies
+| Phase | Scope                                                                  | State       |
+| ----- | ---------------------------------------------------------------------- | ----------- |
+| 1     | Project setup, design system, navigation, profile setup, local storage | Done        |
+| 2     | Nutrition engine, home dashboard, daily targets                        | Not started |
+| 3–7   | Food search and diary, AI scanner, barcodes, analytics, release        | Not started |
 
-   ```bash
-   npm install
-   ```
+## Requirements
 
-2. Start the app
+- Node 20+ and npm
+- JDK 17 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`)
+- An Android phone with USB debugging, or an emulator
 
-   ```bash
-   npx expo start
-   ```
+The app uses native modules (MMKV, keyboard controller), so it runs in a **development build**, not Expo Go.
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run
 
 ```bash
-npm run reset-project
+npm install
+npm run android        # builds and installs the dev build, then starts Metro
+# later, when only JS changed:
+npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Build a standalone debug APK without Metro-installed tooling:
 
-### Other setup steps
+```bash
+npm run prebuild
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+`android/` is generated (Continuous Native Generation) and git-ignored. Change native settings in `app.json`, then rerun `npm run prebuild`.
 
-## Learn more
+## Scripts
 
-To learn more about developing your project with Expo, look at the following resources:
+| Script           | Purpose                           |
+| ---------------- | --------------------------------- |
+| `npm run verify` | Typecheck, lint and unit tests    |
+| `npm test`       | Jest unit and integration tests   |
+| `npm run format` | Prettier                          |
+| `npm run doctor` | Expo dependency and config checks |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Project structure
 
-## Join the community
+```
+src/
+  app/                 Routes only (Expo Router). (tabs)/ holds the 5 tabs.
+  components/
+    common/            Design-system primitives (AppText, Button, Card, fields…)
+    form/              React Hook Form bindings for the primitives
+    navigation/        Custom tab bar with the raised Scan button
+  features/
+    profile/           Schema (Zod), defaults, options, store, form, summary card
+    settings/          Theme and haptics preferences UI
+  services/
+    storage/           MMKV instance, keys, Zustand persist adapter
+    haptics.ts         Centralised haptic feedback
+    toast.ts           Native Android toast
+  store/               App-wide stores (settings)
+  theme/               Tokens, light/dark themes, makeStyles, appearance sync
+  utils/               Formatting, dates, errors, colors
+```
 
-Join our community of developers creating universal apps.
+## Key decisions
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- **Storage:** MMKV for small synchronous data (profile, settings). Stores hydrate before the first render, so there is no loading flash. SQLite is planned for the food diary (Phase 3).
+- **Validation at the boundary:** the same Zod schema validates the form, the store write and data read back from disk. A corrupt stored profile sends the user back to setup instead of breaking calculations.
+- **First-run flow:** `Stack.Protected` guards in the root layout show profile setup until a profile exists. The defaults (25 y, male, 155 cm, 60 kg, recomposition, active, 10k–12k steps) only pre-fill that form; everything else reads the saved profile.
+- **Theming:** `makeStyles` builds a StyleSheet once per theme and caches it. The light/dark/system preference is applied with `Appearance.setColorScheme`, so native UI (keyboard, dialogs) matches.
+- **React Compiler** is enabled, so components avoid manual `useMemo`/`useCallback`.
+- **Icons** are deep-imported (`lucide-react-native/icons/<name>`) so only used icons are bundled.
+- **Fonts:** Inter is embedded at build time as an Android XML font family; `fontWeight` picks the right file.
