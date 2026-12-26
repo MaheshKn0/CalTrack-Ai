@@ -1,7 +1,13 @@
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Animated, {
+    Easing,
+    useAnimatedProps,
+    useSharedValue,
+    withDelay,
+    withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 import { useTheme } from '@/theme';
 
@@ -13,31 +19,60 @@ export interface ProgressRingProps {
   size?: number;
   strokeWidth?: number;
   color: string;
+  /** Optional second colour; the arc fades from `color` to `colorEnd`. */
+  colorEnd?: string;
+  /** Background track colour (defaults to the theme muted surface). */
+  trackColor?: string;
+  /** Delay before the sweep starts, in ms. */
+  delay?: number;
   children?: ReactNode;
   accessibilityLabel?: string;
 }
 
-/** Animated circular progress, drawn with SVG and animated on the UI thread. */
+/**
+ * Circular progress drawn with SVG. The sweep and the glowing knob at its tip
+ * are animated on the UI thread, so the JS thread stays free.
+ */
 export function ProgressRing({
   progress,
   size = 140,
   strokeWidth = 12,
   color,
+  colorEnd,
+  trackColor,
+  delay = 0,
   children,
   accessibilityLabel,
 }: ProgressRingProps) {
   const { colors } = useTheme();
+  const gradientId = `ring${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const center = size / 2;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const value = useSharedValue(0);
+  const target = Math.min(Math.max(progress, 0), 1);
 
   useEffect(() => {
-    value.set(withTiming(Math.min(Math.max(progress, 0), 1), { duration: 700, easing: Easing.out(Easing.cubic) }));
-  }, [progress, value]);
+    value.set(
+      withDelay(delay, withTiming(target, { duration: 1100, easing: Easing.out(Easing.cubic) })),
+    );
+  }, [target, delay, value]);
 
-  const animatedProps = useAnimatedProps(() => ({
+  const arcProps = useAnimatedProps(() => ({
     strokeDashoffset: circumference * (1 - value.get()),
+    // Hide the round cap before the sweep begins.
+    strokeOpacity: value.get() > 0.005 ? 1 : 0,
   }));
+
+  // The knob rides on the end of the arc (12 o'clock + progress × 360°).
+  const knobProps = useAnimatedProps(() => {
+    const angle = value.get() * 2 * Math.PI - Math.PI / 2;
+    return {
+      cx: center + radius * Math.cos(angle),
+      cy: center + radius * Math.sin(angle),
+      opacity: value.get() > 0.03 ? 1 : 0,
+    };
+  });
 
   return (
     <View
@@ -45,28 +80,42 @@ export function ProgressRing({
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(progress, 1) * 100) }}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
     >
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        {colorEnd ? (
+          <Defs>
+            <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={color} />
+              <Stop offset="1" stopColor={colorEnd} />
+            </LinearGradient>
+          </Defs>
+        ) : null}
         <Circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={center}
+          cy={center}
           r={radius}
-          stroke={colors.surfaceMuted}
+          stroke={trackColor ?? colors.surfaceMuted}
           strokeWidth={strokeWidth}
           fill="none"
         />
         <AnimatedCircle
-          cx={size / 2}
-          cy={size / 2}
+          cx={center}
+          cy={center}
           r={radius}
-          stroke={color}
+          stroke={colorEnd ? `url(#${gradientId})` : color}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
-          animatedProps={animatedProps}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          animatedProps={arcProps}
+          transform={`rotate(-90 ${center} ${center})`}
+        />
+        <AnimatedCircle
+          r={strokeWidth * 0.26}
+          fill="#FFFFFF"
+          fillOpacity={0.9}
+          animatedProps={knobProps}
         />
       </Svg>
       {children}

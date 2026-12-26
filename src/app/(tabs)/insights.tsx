@@ -1,8 +1,11 @@
-import { useRouter } from 'expo-router';
-import ChartColumnBig from 'lucide-react-native/icons/chart-column-big';
+import { useIsFocused, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import BarChart3 from 'lucide-react-native/icons/chart-column-big';
+import Footprints from 'lucide-react-native/icons/footprints';
 import Scale from 'lucide-react-native/icons/scale';
-import Sparkles from 'lucide-react-native/icons/sparkles';
 import Target from 'lucide-react-native/icons/target';
+import TrendingDown from 'lucide-react-native/icons/trending-down';
+import TrendingUp from 'lucide-react-native/icons/trending-up';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -14,179 +17,244 @@ import {
     Card,
     EmptyState,
     ListRow,
+    ProgressBar,
     Screen,
-    SegmentedControl,
-    Skeleton,
 } from '@/components/common';
+import { SectionTitle } from '@/components/dashboard/SectionTitle';
+import { MacroSplitBar } from '@/components/diary/MacroSplitBar';
+import { InsightsHero, type InsightsRange } from '@/components/insights/InsightsHero';
+import { BRAND_COLORS as C } from '@/constants/brand-mark';
 import { useWeights } from '@/features/activity/queries';
 import { useRangeSummary } from '@/features/analytics/use-range-summary';
 import { progressOf } from '@/features/nutrition/engine';
 import { useDailyTargets } from '@/features/nutrition/use-daily-targets';
+import { useProfile } from '@/features/profile';
 import { makeStyles, useTheme } from '@/theme';
 import { formatShortDate, formatWeekday, fromDateKey } from '@/utils/date';
-import { formatDecimal, formatInteger } from '@/utils/format';
+import { formatCompact, formatDecimal, formatInteger } from '@/utils/format';
 
-const RANGES = [
-  { value: '7', label: '7 days' },
-  { value: '30', label: '30 days' },
+const MACROS = [
+  { key: 'protein', label: 'Protein', color: C.green },
+  { key: 'carbs', label: 'Carbs', color: '#A3CC1F' },
+  { key: 'fat', label: 'Fat', color: '#F2B21B' },
+  { key: 'fiber', label: 'Fiber', color: '#0D9488' },
 ] as const;
 
 export default function InsightsScreen() {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const router = useRouter();
-  const [range, setRange] = useState<'7' | '30'>('7');
-  const days = Number(range);
-  const summary = useRangeSummary(days);
+  const focused = useIsFocused();
+  const [range, setRange] = useState<InsightsRange>(7);
+  const summary = useRangeSummary(range);
   const weights = useWeights();
   const resolved = useDailyTargets();
+  const profile = useProfile();
+  const accent = scheme === 'dark' ? C.lime : C.wordmarkAccent;
+
+  if (!resolved || !profile) return null;
+  const { targets } = resolved;
+  const data = summary.data;
+  const logged = data?.loggedDays ?? 0;
+  const days = data?.days ?? [];
+  const label = (date: string) => (range === 7 ? formatWeekday(fromDateKey(date)) : '');
+  const proteinDays = days.filter(
+    (d) => d.entries > 0 && d.totals.protein >= targets.protein * 0.9,
+  ).length;
 
   const weightPoints = [...(weights.data ?? [])].reverse().slice(-30);
-  const first = weightPoints[0];
-  const last = weightPoints[weightPoints.length - 1];
+  const firstWeight = weightPoints[0];
+  const lastWeight = weightPoints[weightPoints.length - 1];
+  const weightChange =
+    firstWeight && lastWeight && weightPoints.length > 1
+      ? lastWeight.weightKg - firstWeight.weightKg
+      : null;
 
   return (
-    <Screen title="Insights" subtitle="Trends" testID="insights-screen">
-      <SegmentedControl
-        accessibilityLabel="Range"
-        options={RANGES}
-        value={range}
-        onChange={setRange}
-      />
+    <Screen testID="insights-screen">
+      {focused ? <StatusBar style="light" /> : null}
+      <InsightsHero range={range} onRangeChange={setRange} summary={data} targets={targets} />
 
-      {!summary.data || !resolved ? (
-        <Card style={styles.card}>
-          <Skeleton height={20} width="40%" />
-          <Skeleton height={160} />
-        </Card>
-      ) : summary.data.loggedDays === 0 ? (
+      {data && logged === 0 ? (
         <Card padding="none">
           <EmptyState
-            icon={ChartColumnBig}
-            title="No food logged yet"
-            description="Log meals for a few days to see calorie and protein trends here."
+            icon={BarChart3}
+            title="No meals logged in this period"
+            description="Log your meals for a few days to see your calorie, protein and macro trends here."
             action={{ label: 'Log food', onPress: () => router.push('/food/search') }}
           />
         </Card>
-      ) : (
+      ) : null}
+
+      {data && logged > 0 ? (
         <>
-          <Card style={styles.card}>
-            <View style={styles.cardHeader}>
-              <AppText variant="title3">Calories</AppText>
-              <AppText variant="footnote" color="textSecondary">
-                Dashed line = target {formatInteger(resolved.targets.calories)} kcal
-              </AppText>
-            </View>
-            <BarChart
-              accessibilityLabel="Calories per day"
-              data={summary.data.days.map((d) => ({
-                key: d.date,
-                label: days <= 7 ? formatWeekday(fromDateKey(d.date)) : '',
-                value: d.totals.calories,
-              }))}
-              target={resolved.targets.calories}
-              color={colors.calories}
-              formatValue={(v) => `${formatInteger(v)} kcal`}
-            />
-          </Card>
-
-          <Card style={styles.card}>
-            <View style={styles.cardHeader}>
-              <AppText variant="title3">Protein</AppText>
-              <AppText variant="footnote" color="textSecondary">
-                Target {resolved.targets.protein} g
-              </AppText>
-            </View>
-            <BarChart
-              accessibilityLabel="Protein per day"
-              data={summary.data.days.map((d) => ({
-                key: d.date,
-                label: days <= 7 ? formatWeekday(fromDateKey(d.date)) : '',
-                value: d.totals.protein,
-              }))}
-              target={resolved.targets.protein}
-              color={colors.protein}
-              height={120}
-              formatValue={(v) => `${formatInteger(v)} g`}
-            />
-          </Card>
-
-          <Card style={styles.card}>
-            <AppText variant="title3">
-              Daily averages · {summary.data.loggedDays} day
-              {summary.data.loggedDays === 1 ? '' : 's'} logged
-            </AppText>
-            {(
-              [
-                ['Calories', summary.data.average.calories, resolved.targets.calories, 'kcal'],
-                ['Protein', summary.data.average.protein, resolved.targets.protein, 'g'],
-                ['Carbs', summary.data.average.carbs, resolved.targets.carbs, 'g'],
-                ['Fat', summary.data.average.fat, resolved.targets.fat, 'g'],
-                ['Fiber', summary.data.average.fiber, resolved.targets.fiber, 'g'],
-              ] as const
-            ).map(([label, avg, target, unit]) => (
-              <View key={label} style={styles.avgRow}>
-                <AppText variant="subhead">{label}</AppText>
-                <AppText variant="subhead" color="textSecondary" tabular>
-                  {formatInteger(avg)} / {formatInteger(target)} {unit} ·{' '}
-                  {Math.round(progressOf(avg, target) * 100)}%
+          <View style={styles.section}>
+            <SectionTitle title="Protein" meta={`${proteinDays}/${logged} days on target`} />
+            <Card style={styles.card}>
+              <View style={styles.cardHeader}>
+                <AppText variant="title2" tabular>
+                  {formatInteger(data.average.protein)}
+                  <AppText variant="subhead" color="textSecondary">
+                    {` g avg · target ${targets.protein} g`}
+                  </AppText>
                 </AppText>
               </View>
-            ))}
-            <View style={styles.avgRow}>
-              <AppText variant="subhead">Steps</AppText>
-              <AppText variant="subhead" color="textSecondary" tabular>
-                {formatInteger(summary.data.averageSteps)} / day
+              <BarChart
+                accessibilityLabel="Protein per day"
+                data={days.map((d) => ({
+                  key: d.date,
+                  label: label(d.date),
+                  value: d.totals.protein,
+                }))}
+                target={targets.protein}
+                color={C.green}
+                colorEnd="#5ED69A"
+                overColor={null}
+                height={110}
+                formatValue={(v) => `${formatInteger(v)} g`}
+              />
+            </Card>
+          </View>
+
+          <View style={styles.section}>
+            <SectionTitle
+              title="Average day"
+              meta={`${logged} day${logged === 1 ? '' : 's'} logged`}
+            />
+            <Card style={styles.card}>
+              <AppText variant="footnote" weight="semibold" color="textSecondary">
+                Where your calories came from
+              </AppText>
+              <MacroSplitBar totals={data.average} variant="light" />
+              <View style={styles.macroGrid}>
+                {MACROS.map((m) => (
+                  <View
+                    key={m.key}
+                    style={styles.macro}
+                    accessible
+                    accessibilityLabel={`${m.label}: average ${Math.round(data.average[m.key])} of ${targets[m.key]} grams`}
+                  >
+                    <View style={styles.macroTop}>
+                      <AppText variant="footnote" color="textSecondary">
+                        {m.label}
+                      </AppText>
+                      <AppText variant="footnote" weight="semibold" tabular>
+                        {Math.round(progressOf(data.average[m.key], targets[m.key]) * 100)}%
+                      </AppText>
+                    </View>
+                    <AppText variant="callout" weight="bold" tabular>
+                      {formatInteger(data.average[m.key])}
+                      <AppText variant="caption" color="textSecondary">
+                        {` / ${targets[m.key]} g`}
+                      </AppText>
+                    </AppText>
+                    <ProgressBar
+                      progress={progressOf(data.average[m.key], targets[m.key])}
+                      color={m.color}
+                      height={6}
+                    />
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </View>
+        </>
+      ) : null}
+
+      {data ? (
+        <View style={styles.section}>
+          <SectionTitle
+            title="Steps"
+            meta={
+              data.averageSteps > 0
+                ? `${formatInteger(data.averageSteps)} avg / day`
+                : 'No steps yet'
+            }
+          />
+          <Card style={styles.card}>
+            <View style={styles.inline}>
+              <Footprints size={18} color={colors.steps} />
+              <AppText variant="subhead" color="textSecondary">
+                Goal {formatCompact(profile.dailyStepsMin)}–{formatCompact(profile.dailyStepsMax)}{' '}
+                steps a day
               </AppText>
             </View>
+            <BarChart
+              accessibilityLabel="Steps per day"
+              data={days.map((d) => ({ key: d.date, label: label(d.date), value: d.steps }))}
+              target={profile.dailyStepsMin}
+              color={colors.steps}
+              colorEnd="#C4B5FD"
+              overColor={null}
+              height={100}
+              formatValue={(v) => `${formatInteger(v)} steps`}
+            />
           </Card>
-        </>
-      )}
-
-      <Card style={styles.card}>
-        <View style={styles.cardHeader}>
-          <AppText variant="title3">Weight</AppText>
-          {first && last && weightPoints.length > 1 ? (
-            <AppText variant="footnote" color="textSecondary">
-              {formatDecimal(last.weightKg)} kg · {last.weightKg - first.weightKg > 0 ? '+' : ''}
-              {formatDecimal(last.weightKg - first.weightKg)} kg since{' '}
-              {formatShortDate(fromDateKey(first.date))}
-            </AppText>
-          ) : null}
         </View>
-        {weightPoints.length > 1 ? (
-          <LineChart
-            accessibilityLabel="Weight trend"
-            points={weightPoints.map((w) => ({ key: w.date, value: w.weightKg }))}
-            color={colors.primary}
-            formatValue={(v) => `${formatDecimal(v)} kg`}
-          />
-        ) : (
-          <AppText variant="subhead" color="textSecondary">
-            Log your weight at least twice to see a trend.
-          </AppText>
-        )}
-        <Button
-          label="Log weight"
-          icon={Scale}
-          variant="secondary"
-          size="sm"
-          onPress={() => router.push('/weight')}
+      ) : null}
+
+      <View style={styles.section}>
+        <SectionTitle
+          title="Weight"
+          meta={lastWeight ? `${formatDecimal(lastWeight.weightKg)} kg now` : 'Not logged yet'}
         />
-      </Card>
+        <Card style={styles.card}>
+          {weightChange != null && firstWeight ? (
+            <View
+              style={[
+                styles.changePill,
+                {
+                  backgroundColor:
+                    weightChange <= 0 ? 'rgba(20, 184, 106, 0.12)' : 'rgba(217, 119, 6, 0.12)',
+                },
+              ]}
+            >
+              {weightChange <= 0 ? (
+                <TrendingDown size={14} color={accent} />
+              ) : (
+                <TrendingUp size={14} color={colors.warning} />
+              )}
+              <AppText
+                variant="caption"
+                weight="semibold"
+                tabular
+                style={{ color: weightChange <= 0 ? accent : colors.warning }}
+              >
+                {weightChange > 0 ? '+' : ''}
+                {formatDecimal(weightChange)} kg since{' '}
+                {formatShortDate(fromDateKey(firstWeight.date))}
+              </AppText>
+            </View>
+          ) : null}
+          {weightPoints.length > 1 ? (
+            <LineChart
+              accessibilityLabel="Weight trend"
+              points={weightPoints.map((w) => ({ key: w.date, value: w.weightKg }))}
+              color={C.green}
+              formatValue={(v) => `${formatDecimal(v)} kg`}
+            />
+          ) : (
+            <AppText variant="subhead" color="textSecondary">
+              Log your weight at least twice to see your trend.
+            </AppText>
+          )}
+          <Button
+            label="Log weight"
+            icon={Scale}
+            variant="secondary"
+            size="sm"
+            onPress={() => router.push('/weight')}
+          />
+        </Card>
+      </View>
 
       <Card padding="sm">
         <ListRow
-          icon={Sparkles}
-          title="Nutrition assistant"
-          subtitle="Ask about your day, foods and meal ideas"
-          onPress={() => router.push('/assistant')}
-        />
-        <ListRow
           icon={Target}
           title="Daily targets"
-          subtitle="See how targets are calculated"
+          subtitle={`${formatInteger(targets.calories)} kcal · ${targets.protein} g protein · see how they're calculated`}
           onPress={() => router.push('/targets')}
+          testID="insights-targets"
         />
       </Card>
     </Screen>
@@ -194,7 +262,20 @@ export default function InsightsScreen() {
 }
 
 const useStyles = makeStyles((t) => ({
+  section: { gap: t.spacing.md },
   card: { gap: t.spacing.md },
   cardHeader: { gap: t.spacing.xxs },
-  avgRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+  macroGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md },
+  macro: { flexBasis: '46%', flexGrow: 1, gap: t.spacing.xs },
+  macroTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  changePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: t.spacing.sm + 2,
+    paddingVertical: t.spacing.xs,
+    borderRadius: t.radius.pill,
+  },
 }));

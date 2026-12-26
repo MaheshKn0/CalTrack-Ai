@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { makeStyles } from '@/theme';
@@ -20,6 +20,8 @@ export interface ScreenProps {
   footer?: ReactNode;
   scrollable?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /** Access to the scroll view, e.g. to scroll back to the top. */
+  scrollRef?: Ref<KeyboardAwareScrollViewRef>;
   testID?: string;
 }
 
@@ -37,6 +39,7 @@ export function Screen({
   footer,
   scrollable = true,
   contentContainerStyle,
+  scrollRef,
   testID,
 }: ScreenProps) {
   const styles = useStyles();
@@ -67,6 +70,7 @@ export function Screen({
 
   const body = scrollable ? (
     <KeyboardAwareScrollView
+      ref={scrollRef}
       testID={testID}
       style={styles.root}
       contentContainerStyle={[styles.content, padding, contentContainerStyle]}

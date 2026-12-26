@@ -1,13 +1,15 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { BRAND_COLORS } from '@/constants/brand-mark';
 import { haptics } from '@/services/haptics';
 import { makeStyles, useTheme } from '@/theme';
 
 import { AppText } from './AppText';
 import { PressableScale } from './PressableScale';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** `brand` is the lime call-to-action used on dark brand screens. */
+type ButtonVariant = 'primary' | 'brand' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'md' | 'sm';
 
 export interface ButtonProps {
@@ -16,6 +18,8 @@ export interface ButtonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: LucideIcon;
+  /** Put the icon after the label, e.g. a forward arrow on "Continue". */
+  iconPosition?: 'left' | 'right';
   loading?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -30,6 +34,7 @@ export function Button({
   variant = 'primary',
   size = 'md',
   icon: Icon,
+  iconPosition = 'left',
   loading = false,
   disabled = false,
   fullWidth = false,
@@ -43,6 +48,7 @@ export function Button({
 
   const contentColor = {
     primary: colors.onPrimary,
+    brand: BRAND_COLORS.ink,
     secondary: colors.text,
     ghost: colors.primary,
     danger: colors.danger,
@@ -72,7 +78,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={contentColor} />
       ) : (
-        <View style={styles.content}>
+        <View style={[styles.content, iconPosition === 'right' && styles.contentReversed]}>
           {Icon ? (
             <Icon size={size === 'sm' ? 16 : 18} color={contentColor} strokeWidth={2.25} />
           ) : null}
@@ -100,6 +106,7 @@ const useStyles = makeStyles((t) => ({
   md: { minHeight: t.layout.controlHeight },
   sm: { minHeight: t.layout.controlHeightSmall, paddingHorizontal: t.spacing.lg },
   primary: { backgroundColor: t.colors.primary },
+  brand: { backgroundColor: BRAND_COLORS.lime, boxShadow: '0px 8px 20px rgba(198, 244, 50, 0.30)' },
   secondary: {
     backgroundColor: t.colors.surfaceMuted,
     borderWidth: StyleSheet.hairlineWidth,
@@ -110,4 +117,5 @@ const useStyles = makeStyles((t) => ({
   fullWidth: { alignSelf: 'stretch' },
   disabled: { opacity: 0.45 },
   content: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+  contentReversed: { flexDirection: 'row-reverse' },
 }));

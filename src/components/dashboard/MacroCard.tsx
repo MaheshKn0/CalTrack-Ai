@@ -18,12 +18,16 @@ const MACROS = [
   { key: 'fiber', label: 'Fiber' },
 ] as const;
 
+/** Bars fill one after another, starting while the calorie ring sweeps. */
+const STAGGER_MS = 90;
+const FIRST_DELAY_MS = 250;
+
 export function MacroCard({ totals, targets }: MacroCardProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (
     <Card style={styles.card} testID="macro-card">
-      {MACROS.map(({ key, label }) => {
+      {MACROS.map(({ key, label }, index) => {
         const consumed = totals[key];
         const target = targets[key];
         const left = Math.round(target - consumed);
@@ -46,7 +50,11 @@ export function MacroCard({ totals, targets }: MacroCardProps) {
                 {left > 0 ? ` · ${left} g left` : ''}
               </AppText>
             </View>
-            <ProgressBar progress={progressOf(consumed, target)} color={colors[key]} />
+            <ProgressBar
+              progress={progressOf(consumed, target)}
+              color={colors[key]}
+              delay={FIRST_DELAY_MS + index * STAGGER_MS}
+            />
           </View>
         );
       })}

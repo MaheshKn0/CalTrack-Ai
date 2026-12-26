@@ -1,105 +1,67 @@
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import { useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { AppText, Button, Card, Screen, Skeleton } from '@/components/common';
+import { Card, Screen, Skeleton } from '@/components/common';
+import { SectionTitle } from '@/components/dashboard/SectionTitle';
+import { DiaryHero } from '@/components/diary/DiaryHero';
 import { DayMeals } from '@/components/food/DayMeals';
-import { NutrientGrid } from '@/components/nutrition/NutrientGrid';
+import { useDailyTotals } from '@/features/food-diary/daily-totals';
 import { useDaySummary } from '@/features/food-diary/queries';
-import { progressOf } from '@/features/nutrition/engine';
+import { EMPTY_NUTRIENTS } from '@/features/nutrition/engine';
 import { useDailyTargets } from '@/features/nutrition/use-daily-targets';
-import { makeStyles, useTheme } from '@/theme';
-import { addDays, formatRelativeDay, todayKey } from '@/utils/date';
+import { makeStyles } from '@/theme';
+import { addDays, startOfWeek, todayKey } from '@/utils/date';
 import { formatInteger } from '@/utils/format';
 
 export default function DiaryScreen() {
   const styles = useStyles();
-  const { colors } = useTheme();
+  const focused = useIsFocused();
   const [date, setDate] = useState(todayKey);
   const day = useDaySummary(date);
   const resolved = useDailyTargets();
-  const isToday = date === todayKey();
+  const weekStart = startOfWeek(date);
+  const week = useDailyTotals(weekStart, addDays(weekStart, 6));
+
+  if (!resolved) return null;
+  const entries = day.data?.entries.length ?? 0;
 
   return (
-    <Screen title="Diary" subtitle="Food log" testID="diary-screen">
-      <View style={styles.switcher}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Previous day"
-          onPress={() => setDate((d) => addDays(d, -1))}
-          style={styles.arrow}
-          testID="diary-prev"
-        >
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <View style={styles.dateLabel}>
-          <AppText variant="title3" accessibilityLiveRegion="polite" testID="diary-date">
-            {formatRelativeDay(date)}
-          </AppText>
-          <AppText variant="caption" color="textSecondary">
-            {date}
-          </AppText>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Next day"
-          onPress={() => setDate((d) => addDays(d, 1))}
-          disabled={isToday}
-          style={[styles.arrow, isToday && styles.disabled]}
-          testID="diary-next"
-        >
-          <ChevronRight size={22} color={colors.text} />
-        </Pressable>
-      </View>
-      {!isToday ? (
-        <Button
-          label="Jump to today"
-          variant="ghost"
-          size="sm"
-          onPress={() => setDate(todayKey())}
-        />
-      ) : null}
+    <Screen testID="diary-screen">
+      {/* Light status bar icons over the dark hero, only while Diary is visible. */}
+      {focused ? <StatusBar style="light" /> : null}
+      <DiaryHero
+        date={date}
+        onSelectDate={setDate}
+        dayTotals={day.data?.totals ?? EMPTY_NUTRIENTS}
+        weekTotals={week.data}
+        targets={resolved.targets}
+      />
 
-      {day.data && resolved ? (
-        <>
-          <Card style={styles.totals}>
-            <View style={styles.totalsHeader}>
-              <AppText variant="title3">Daily totals</AppText>
-              <AppText variant="subhead" color="textSecondary" tabular>
-                {formatInteger(day.data.totals.calories)} /{' '}
-                {formatInteger(resolved.targets.calories)} kcal ·{' '}
-                {Math.round(progressOf(day.data.totals.calories, resolved.targets.calories) * 100)}%
-              </AppText>
-            </View>
-            <NutrientGrid nutrients={day.data.totals} />
-          </Card>
+      <View style={styles.section}>
+        <SectionTitle
+          title="Meals"
+          meta={
+            entries
+              ? `${entries} item${entries === 1 ? '' : 's'} · ${formatInteger(day.data?.totals.calories ?? 0)} kcal`
+              : 'Nothing logged yet'
+          }
+        />
+        {day.data ? (
           <DayMeals date={date} summary={day.data} />
-        </>
-      ) : (
-        <Card style={styles.totals}>
-          <Skeleton height={24} width="60%" />
-          <Skeleton height={90} />
-        </Card>
-      )}
+        ) : (
+          <Card style={styles.skeleton}>
+            <Skeleton height={24} width="60%" />
+            <Skeleton height={60} />
+          </Card>
+        )}
+      </View>
     </Screen>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  switcher: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  arrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: t.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: t.colors.border,
-  },
-  disabled: { opacity: 0.35 },
-  dateLabel: { alignItems: 'center' },
-  totals: { gap: t.spacing.md },
-  totalsHeader: { gap: t.spacing.xxs },
+  section: { gap: t.spacing.md },
+  skeleton: { gap: t.spacing.md },
 }));

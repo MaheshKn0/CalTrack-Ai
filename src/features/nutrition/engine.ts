@@ -18,13 +18,15 @@ export const ACTIVITY_FACTORS: Record<ActivityLevel, number> = {
  * Goal settings. Protein targets follow ISSN guidance (1.6–2.2 g/kg for people
  * training while in a deficit or building muscle).
  */
-export const GOAL_SETTINGS: Record<FitnessGoal, { calorieAdjustment: number; proteinPerKg: number }> =
-  {
-    lose_fat: { calorieAdjustment: -0.2, proteinPerKg: 2.0 },
-    recomposition: { calorieAdjustment: -0.12, proteinPerKg: 2.0 },
-    maintain: { calorieAdjustment: 0, proteinPerKg: 1.6 },
-    build_muscle: { calorieAdjustment: 0.1, proteinPerKg: 1.8 },
-  };
+export const GOAL_SETTINGS: Record<
+  FitnessGoal,
+  { calorieAdjustment: number; proteinPerKg: number }
+> = {
+  lose_fat: { calorieAdjustment: -0.2, proteinPerKg: 1.8 },
+  recomposition: { calorieAdjustment: -0.12, proteinPerKg: 1.8 },
+  maintain: { calorieAdjustment: 0, proteinPerKg: 1.6 },
+  build_muscle: { calorieAdjustment: 0.1, proteinPerKg: 1.8 },
+};
 
 export const KCAL_PER_GRAM = { protein: 4, carbs: 4, fat: 9 } as const;
 /** Fat share of total calories, with a floor of 0.6 g per kg body weight. */
@@ -58,7 +60,13 @@ export interface TargetBreakdown {
 
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 
-export function calculateRecommendedTargets(profile: UserProfile): TargetBreakdown {
+/** Everything the targets depend on (a saved profile or form values). */
+export type TargetInput = Pick<
+  UserProfile,
+  'age' | 'gender' | 'heightCm' | 'weightKg' | 'activityLevel' | 'goal'
+>;
+
+export function calculateRecommendedTargets(profile: TargetInput): TargetBreakdown {
   const bmr = calculateBmr(profile);
   const activityFactor = ACTIVITY_FACTORS[profile.activityLevel];
   const tdee = bmr * activityFactor;

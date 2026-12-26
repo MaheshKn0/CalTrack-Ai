@@ -5,24 +5,28 @@ import Flashlight from 'lucide-react-native/icons/flashlight';
 import FlashlightOff from 'lucide-react-native/icons/flashlight-off';
 import PackageSearch from 'lucide-react-native/icons/package-search';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Button, Card, EmptyState } from '@/components/common';
-import { BusyOverlay } from '@/components/common/BusyOverlay';
+import { BRAND_COLORS as C } from '@/constants/brand-mark';
 import { findFoodByBarcode } from '@/database/foods-repository';
 import { useFoodDraftStore } from '@/features/food-diary/food-draft.store';
 import { useMealDateParams } from '@/features/food-diary/use-route-context';
 import { candidateFromFood } from '@/features/food-search/candidates';
-import { readLabelWithCamera } from '@/features/food-scanner/read-label';
 import { haptics } from '@/services/haptics';
 import { candidateFromProduct, lookupBarcode } from '@/services/nutrition/open-food-facts';
 import { makeStyles } from '@/theme';
 import { reportError, toErrorMessage } from '@/utils/errors';
 
-type Phase = { kind: 'scanning' } | { kind: 'looking-up'; code: string } | { kind: 'not-found'; code: string } | { kind: 'error'; code: string; message: string };
+type Phase =
+  | { kind: 'scanning' }
+  | { kind: 'looking-up'; code: string }
+  | { kind: 'not-found'; code: string }
+  | { kind: 'error'; code: string; message: string };
 
-export default function BarcodeScreen() {
+/** Scans a packaged food barcode and looks up its nutrition. */
+export default function ScannerScreen() {
   const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -30,7 +34,6 @@ export default function BarcodeScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'scanning' });
-  const [busy, setBusy] = useState(false);
   const handling = useRef(false);
   const setCandidate = useFoodDraftStore((s) => s.setCandidate);
   const setManualPrefill = useFoodDraftStore((s) => s.setManualPrefill);
@@ -38,7 +41,7 @@ export default function BarcodeScreen() {
   const lookup = async (code: string) => {
     setPhase({ kind: 'looking-up', code });
     try {
-      // Products saved earlier work offline.
+      // Saved products and your own foods work offline.
       const saved = await findFoodByBarcode(code);
       if (saved) {
         setCandidate(candidateFromFood(saved));
@@ -88,20 +91,6 @@ export default function BarcodeScreen() {
     });
   };
 
-  const readLabel = async (code: string) => {
-    try {
-      setBusy(true);
-      const prefill = await readLabelWithCamera(code);
-      if (!prefill) return;
-      setManualPrefill(prefill);
-      router.replace({ pathname: '/food/manual', params: { meal, date, barcode: code } });
-    } catch (error) {
-      Alert.alert('Could not read the label', toErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (!permission) return <View style={styles.dark} />;
 
   if (!permission.granted) {
@@ -110,8 +99,11 @@ export default function BarcodeScreen() {
         <EmptyState
           icon={PackageSearch}
           title="Camera access needed"
-          description="CalTrackAI uses the camera only to read barcodes on food packs."
-          action={{ label: permission.canAskAgain ? 'Allow camera' : 'Go back', onPress: permission.canAskAgain ? requestPermission : () => router.back() }}
+          description={`CalTrack AI uses the camera only to read barcodes on food packs.`}
+          action={{
+            label: permission.canAskAgain ? 'Allow camera' : 'Go back',
+            onPress: permission.canAskAgain ? requestPermission : () => router.back(),
+          }}
         />
       </View>
     );
@@ -126,13 +118,20 @@ export default function BarcodeScreen() {
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
-          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'] }}
+          barcodeScannerSettings={{
+            barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
+          }}
           onBarcodeScanned={phase.kind === 'scanning' ? onScanned : undefined}
         />
       ) : null}
 
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" style={styles.iconButton}>
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={styles.iconButton}
+        >
           <ChevronLeft size={24} color="#fff" />
         </Pressable>
         {scanning ? (
@@ -142,14 +141,18 @@ export default function BarcodeScreen() {
             accessibilityLabel={torch ? 'Turn flashlight off' : 'Turn flashlight on'}
             style={styles.iconButton}
           >
-            {torch ? <FlashlightOff size={22} color="#fff" /> : <Flashlight size={22} color="#fff" />}
+            {torch ? (
+              <FlashlightOff size={22} color="#fff" />
+            ) : (
+              <Flashlight size={22} color="#fff" />
+            )}
           </Pressable>
         ) : null}
       </View>
 
       {scanning ? (
         <View style={styles.frameWrap} pointerEvents="none">
-          <View style={styles.frame} />
+          <View style={[styles.frame, styles.frameBarcode]} />
           <View style={styles.hint}>
             {phase.kind === 'looking-up' ? (
               <>
@@ -168,27 +171,47 @@ export default function BarcodeScreen() {
       ) : (
         <View style={[styles.result, { paddingBottom: insets.bottom + 24 }]}>
           <Card style={styles.resultCard}>
-            <AppText variant="title3">{phase.kind === 'not-found' ? 'Product not found' : 'Lookup failed'}</AppText>
-            <AppText variant="subhead" color="textSecondary">
-              {phase.kind === 'not-found'
-                ? `Barcode ${phase.code} is not in Open Food Facts yet. Read the label or enter the values once, and the next scan will find it.`
-                : phase.message}
-            </AppText>
-            <Button label="Read nutrition label (AI)" onPress={() => readLabel(phase.code)} fullWidth />
+            <>
+                <AppText variant="title3">
+                  {phase.kind === 'not-found' ? 'Product not found' : 'Lookup failed'}
+                </AppText>
+                <AppText variant="subhead" color="textSecondary">
+                  {phase.kind === 'not-found'
+                    ? `Code ${phase.code} is not in Open Food Facts yet. Enter the values from the pack once, and the next scan will find it.`
+                    : phase.kind === 'error'
+                      ? phase.message
+                      : ''}
+                </AppText>
+                {phase.kind === 'not-found' || phase.kind === 'error' ? (
+                  <Button
+                    label="Enter values from the pack"
+                    onPress={() =>
+                      router.replace({
+                        pathname: '/food/manual',
+                        params: { meal, date, barcode: phase.code },
+                      })
+                    }
+                    fullWidth
+                  />
+                ) : null}
+                {phase.kind === 'error' ? (
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    onPress={() => lookup(phase.code)}
+                    fullWidth
+                  />
+                ) : null}
+              </>
             <Button
-              label="Enter manually"
-              variant="secondary"
-              onPress={() => router.replace({ pathname: '/food/manual', params: { meal, date, barcode: phase.code } })}
+              label="Scan again"
+              variant="ghost"
+              onPress={() => setPhase({ kind: 'scanning' })}
               fullWidth
             />
-            {phase.kind === 'error' ? (
-              <Button label="Retry" variant="ghost" onPress={() => lookup(phase.code)} fullWidth />
-            ) : null}
-            <Button label="Scan again" variant="ghost" onPress={() => setPhase({ kind: 'scanning' })} fullWidth />
           </Card>
         </View>
       )}
-      <BusyOverlay visible={busy} message="Reading the nutrition label…" />
     </View>
   );
 }
@@ -214,8 +237,14 @@ const useStyles = makeStyles((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  frameWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: t.spacing.xl },
-  frame: { width: '78%', height: 170, borderRadius: t.radius.lg, borderWidth: 3, borderColor: '#fff' },
+  frameWrap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: t.spacing.xl,
+  },
+  frame: { borderRadius: t.radius.lg, borderWidth: 3, borderColor: C.lime },
+  frameBarcode: { width: '78%', height: 170 },
   hint: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -226,6 +255,11 @@ const useStyles = makeStyles((t) => ({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   hintText: { color: '#fff' },
-  result: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: t.layout.screenPaddingX, backgroundColor: t.colors.background },
+  result: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: t.layout.screenPaddingX,
+    backgroundColor: t.colors.background,
+  },
   resultCard: { gap: t.spacing.md },
 }));

@@ -9,6 +9,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplash } from '@/components/brand/AnimatedSplash';
 import { ErrorFallback } from '@/components/common';
+import { DialogHost } from '@/components/dialog';
 import { getDb } from '@/database/db';
 import { useStepSync } from '@/features/activity/step-sync';
 import { useHasProfile } from '@/features/profile';
@@ -77,16 +78,19 @@ export default function RootLayout() {
                 <Stack.Screen name="food/manual" options={header('Manual entry')} />
                 <Stack.Screen name="scan/review" options={header('Review foods')} />
                 <Stack.Screen name="scan/barcode" options={{ animation: 'fade' }} />
-                <Stack.Screen name="assistant" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="weight" options={header('Weight')} />
-                <Stack.Screen name="targets" options={header('Daily targets')} />
-                <Stack.Screen name="settings/ai" options={header('AI settings')} />
-                <Stack.Screen name="settings/steps" options={header('Step tracking')} />
+                <Stack.Screen name="weight" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="targets" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="settings/steps" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="settings/goal" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="my-foods/index" options={header('My Foods')} />
+                <Stack.Screen name="my-foods/[id]" options={header('My Food')} />
               </Stack.Protected>
               <Stack.Protected guard={!hasProfile}>
                 <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
               </Stack.Protected>
             </Stack>
+            {/* Themed dialogs used instead of the system Alert. */}
+            <DialogHost />
             {showIntro ? (
               <AnimatedSplash
                 firstLaunch={firstLaunch}

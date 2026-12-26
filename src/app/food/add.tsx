@@ -3,11 +3,19 @@ import SearchX from 'lucide-react-native/icons/search-x';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { AppText, Badge, Button, Card, EmptyState, SegmentedControl, Screen } from '@/components/common';
+import {
+    AppText,
+    Badge,
+    Button,
+    Card,
+    EmptyState,
+    Screen,
+    SegmentedControl,
+} from '@/components/common';
 import { NutrientGrid } from '@/components/nutrition/NutrientGrid';
 import { QuantityEditor } from '@/components/nutrition/QuantityEditor';
 import { MEAL_OPTIONS, MEALS } from '@/constants/meals';
-import { saveCustomFood } from '@/database/foods-repository';
+import { cacheProductIfNeeded } from '@/features/food-diary/cache-product';
 import { useFoodDraftStore } from '@/features/food-diary/food-draft.store';
 import { useAddEntries } from '@/features/food-diary/queries';
 import { entryFromCandidate, isValidServing } from '@/features/food-diary/to-entry';
@@ -15,7 +23,6 @@ import { useMealDateParams } from '@/features/food-diary/use-route-context';
 import { candidateGrams } from '@/features/food-search/candidates';
 import { scaleNutrients } from '@/features/nutrition/engine';
 import { haptics } from '@/services/haptics';
-import { queryClient, queryKeys } from '@/services/query-client';
 import { showToast } from '@/services/toast';
 import { makeStyles } from '@/theme';
 import type { MealType } from '@/types/nutrition';
@@ -62,21 +69,7 @@ export default function AddFoodScreen() {
       onSuccess: async () => {
         haptics.success();
         showToast(`Added to ${MEALS[meal].label.toLowerCase()}`);
-        // Cache scanned products so they work offline next time.
-        if (candidate.source === 'openfoodfacts' && candidate.barcode) {
-          await saveCustomFood({
-            name: candidate.name,
-            brand: candidate.brand,
-            barcode: candidate.barcode,
-            origin: 'openfoodfacts',
-            per100: candidate.per100,
-            units: candidate.units,
-            defaultUnit: candidate.unit,
-            defaultQuantity: candidate.quantity,
-            liquid: candidate.liquid,
-          }).catch((e) => reportError(e, 'Cache product'));
-          queryClient.invalidateQueries({ queryKey: queryKeys.customFoods });
-        }
+        await cacheProductIfNeeded(candidate);
         router.dismissAll();
       },
       onError: (e) => {
@@ -110,8 +103,13 @@ export default function AddFoodScreen() {
           </AppText>
         ) : null}
         <View style={styles.badges}>
-          <Badge label={SOURCE_LABEL[candidate.source]} tone={candidate.isEstimate ? 'warning' : 'primary'} />
-          {candidate.state ? <Badge label={candidate.state === 'raw' ? 'Raw weight' : 'Cooked'} /> : null}
+          <Badge
+            label={SOURCE_LABEL[candidate.source]}
+            tone={candidate.isEstimate ? 'warning' : 'primary'}
+          />
+          {candidate.state ? (
+            <Badge label={candidate.state === 'raw' ? 'Raw weight' : 'Cooked'} />
+          ) : null}
         </View>
         {candidate.isEstimate ? (
           <AppText variant="footnote" color="warning">
@@ -139,7 +137,13 @@ export default function AddFoodScreen() {
         <AppText variant="footnote" weight="medium" color="textSecondary">
           Meal
         </AppText>
-        <SegmentedControl accessibilityLabel="Meal" options={MEAL_OPTIONS} value={meal} onChange={setMeal} testID="add-meal" />
+        <SegmentedControl
+          accessibilityLabel="Meal"
+          options={MEAL_OPTIONS}
+          value={meal}
+          onChange={setMeal}
+          testID="add-meal"
+        />
       </View>
     </Screen>
   );

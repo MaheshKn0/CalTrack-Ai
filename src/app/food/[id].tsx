@@ -2,8 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import SearchX from 'lucide-react-native/icons/search-x';
 import Trash2 from 'lucide-react-native/icons/trash-2';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
+import { showAlert } from '@/components/dialog';
 import { AppText, Badge, Button, Card, EmptyState, Screen, SegmentedControl, Skeleton } from '@/components/common';
 import { NutrientGrid } from '@/components/nutrition/NutrientGrid';
 import { QuantityEditor } from '@/components/nutrition/QuantityEditor';
@@ -75,7 +76,7 @@ function EditForm({ entry }: { entry: DiaryEntry }) {
     );
 
   const confirmDelete = () =>
-    Alert.alert('Delete entry?', `Remove ${entry.name} from your diary?`, [
+    showAlert('Delete entry?', `Remove ${entry.name} from your diary?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

@@ -1,3 +1,4 @@
+export { AnimatedNumber, type AnimatedNumberProps } from './AnimatedNumber';
 export { AppText, type AppTextProps } from './AppText';
 export { Badge, type BadgeProps } from './Badge';
 export { BrandLockup, type BrandLockupProps, BrandMark, type BrandMarkProps } from './BrandMark';

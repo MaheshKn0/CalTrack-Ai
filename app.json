@@ -86,21 +86,12 @@
         }
       ],
       "expo-sqlite",
-      "expo-secure-store",
       [
         "expo-camera",
         {
-          "cameraPermission": "CalTrackAI uses the camera to scan food, barcodes and nutrition labels.",
+          "cameraPermission": "CalTrackAI uses the camera to scan food barcodes.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
-        }
-      ],
-      [
-        "expo-image-picker",
-        {
-          "cameraPermission": "CalTrackAI uses the camera to photograph your meals.",
-          "photosPermission": "CalTrackAI opens your photos so you can analyze a meal picture.",
-          "microphonePermission": false
         }
       ],
       "react-native-health-connect",

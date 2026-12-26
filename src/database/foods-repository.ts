@@ -38,6 +38,22 @@ export async function listCustomFoods(): Promise<FoodItem[]> {
   return rows.map(toFood);
 }
 
+/**
+ * Foods you created yourself (home-made dishes, manual entries), newest first.
+ * Products only cached from Open Food Facts are left out.
+ */
+export async function listMyFoods(): Promise<FoodItem[]> {
+  const rows = await getDb().getAllAsync<CustomFoodRow>(
+    "SELECT * FROM custom_foods WHERE source != 'openfoodfacts' ORDER BY updated_at DESC",
+  );
+  return rows.map(toFood);
+}
+
+export async function getCustomFood(id: string): Promise<FoodItem | null> {
+  const row = await getDb().getFirstAsync<CustomFoodRow>('SELECT * FROM custom_foods WHERE id = ?', [id]);
+  return row ? toFood(row) : null;
+}
+
 export async function findFoodByBarcode(barcode: string): Promise<FoodItem | null> {
   const row = await getDb().getFirstAsync<CustomFoodRow>('SELECT * FROM custom_foods WHERE barcode = ?', [
     barcode,
@@ -46,6 +62,8 @@ export async function findFoodByBarcode(barcode: string): Promise<FoodItem | nul
 }
 
 export interface CustomFoodInput {
+  /** Set to update an existing food. */
+  id?: string;
   name: string;
   brand?: string;
   barcode?: string;
@@ -57,9 +75,11 @@ export interface CustomFoodInput {
   liquid?: boolean;
 }
 
-/** Inserts or replaces a saved food. Foods with a barcode are keyed by it. */
+/** Inserts or updates a saved food. Foods with a barcode are keyed by it. */
 export async function saveCustomFood(input: CustomFoodInput): Promise<string> {
-  const id = input.barcode
+  const id = input.id
+    ? input.id
+    : input.barcode
     ? `barcode:${input.barcode}`
     : `custom:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   const now = new Date().toISOString();

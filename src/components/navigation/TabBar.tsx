@@ -1,28 +1,31 @@
 import type { BottomTabBarProps, BottomTabNavigationOptions } from 'expo-router/js-tabs';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { AppText, PressableScale } from '@/components/common';
+import { PressableScale } from '@/components/common';
+import { BRAND_COLORS as C } from '@/constants/brand-mark';
 import { haptics } from '@/services/haptics';
-import { makeStyles, motion, useTheme } from '@/theme';
+import { fontFamily, makeStyles } from '@/theme';
 
-/** Route rendered as the raised, primary-colored action in the middle of the bar. */
+/** Route rendered as the glowing action button in the middle of the dock. */
 const PROMINENT_ROUTE = 'scan';
-/** How far the prominent button rises above the bar. */
-const RAISE = 18;
+const DOCK_HEIGHT = 66;
+const SCAN_SIZE = 54;
 const ICON_SIZE = 22;
+const INACTIVE = '#7D9188';
+const SPRING = { damping: 16, stiffness: 220, mass: 0.6 };
 
 /**
- * Custom bottom tab bar. The container includes the raised area so the whole
- * Scan button stays inside its parent's bounds and remains tappable on Android.
+ * Floating dark dock. The active tab gets a lime highlight and its label
+ * slides in; all motion runs on the UI thread.
  */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const styles = useStyles();
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
-      <View style={[styles.background, { top: RAISE }]} />
-      <View style={styles.row} accessibilityRole="tablist">
+    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) + 6 }]}>
+      <View style={styles.dock} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const descriptor = descriptors[route.key];
           if (!descriptor) return null;
@@ -50,7 +53,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             onLongPress,
           };
           return route.name === PROMINENT_ROUTE ? (
-            <ProminentTabItem key={route.key} {...props} />
+            <ScanButton key={route.key} {...props} />
           ) : (
             <TabItem key={route.key} {...props} />
           );
@@ -70,12 +73,20 @@ interface TabItemProps {
 
 function TabItem({ options, label, focused, onPress, onLongPress }: TabItemProps) {
   const styles = useStyles();
-  const { colors } = useTheme();
-  const color = focused ? colors.primary : colors.textTertiary;
+  const progress = useSharedValue(focused ? 1 : 0);
+
+  useEffect(() => {
+    progress.set(withSpring(focused ? 1 : 0, SPRING));
+  }, [focused, progress]);
 
   const pillStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(focused ? 1 : 0, { duration: motion.normal }),
-    transform: [{ scaleX: withTiming(focused ? 1 : 0.6, { duration: motion.normal }) }],
+    opacity: progress.get(),
+    transform: [{ scaleX: 0.55 + 0.45 * progress.get() }, { scaleY: 0.8 + 0.2 * progress.get() }],
+  }));
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -8 * progress.get() }] }));
+  const labelStyle = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    transform: [{ translateY: 6 * (1 - progress.get()) }, { scale: 0.9 + 0.1 * progress.get() }],
   }));
 
   return (
@@ -88,29 +99,25 @@ function TabItem({ options, label, focused, onPress, onLongPress }: TabItemProps
       onLongPress={onLongPress}
       style={styles.item}
     >
-      <View style={styles.iconWrap}>
-        <Animated.View style={[styles.pill, pillStyle]} />
-        {options.tabBarIcon?.({ focused, color, size: ICON_SIZE })}
-      </View>
-      <AppText
-        variant="caption"
-        weight={focused ? 'semibold' : 'medium'}
-        style={{ color }}
+      <Animated.View style={[styles.pill, pillStyle]} />
+      <Animated.View style={iconStyle}>
+        {options.tabBarIcon?.({ focused, color: focused ? C.lime : INACTIVE, size: ICON_SIZE })}
+      </Animated.View>
+      <Animated.Text
+        style={[styles.label, labelStyle]}
         numberOfLines={1}
-        maxFontSizeMultiplier={1.2}
+        maxFontSizeMultiplier={1.15}
       >
         {label}
-      </AppText>
+      </Animated.Text>
     </Pressable>
   );
 }
 
-function ProminentTabItem({ options, label, focused, onPress, onLongPress }: TabItemProps) {
+function ScanButton({ options, label, focused, onPress, onLongPress }: TabItemProps) {
   const styles = useStyles();
-  const { colors } = useTheme();
-
   return (
-    <View style={styles.prominentItem}>
+    <View style={styles.scanSlot}>
       <PressableScale
         testID={options.tabBarButtonTestID}
         accessibilityRole="tab"
@@ -118,72 +125,63 @@ function ProminentTabItem({ options, label, focused, onPress, onLongPress }: Tab
         accessibilityState={{ selected: focused }}
         onPress={onPress}
         onLongPress={onLongPress}
-        activeScale={0.92}
-        style={styles.prominentButton}
+        activeScale={0.9}
+        style={[styles.scan, focused && styles.scanFocused]}
       >
-        {options.tabBarIcon?.({ focused, color: colors.onPrimary, size: 26 })}
+        {options.tabBarIcon?.({ focused, color: C.ink, size: 26 })}
       </PressableScale>
-      <AppText
-        variant="caption"
-        weight="semibold"
-        color={focused ? 'primary' : 'textSecondary'}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.2}
-        importantForAccessibility="no"
-      >
-        {label}
-      </AppText>
     </View>
   );
 }
 
-const useStyles = makeStyles((t) => ({
-  container: { backgroundColor: 'transparent' },
-  background: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: t.colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: t.colors.border,
-  },
-  row: { flexDirection: 'row', alignItems: 'flex-end' },
-  item: {
-    flex: 1,
-    height: t.layout.tabBarHeight,
-    marginTop: RAISE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: t.spacing.xxs,
-  },
-  iconWrap: { width: 56, height: 30, alignItems: 'center', justifyContent: 'center' },
-  pill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: t.radius.pill,
-    backgroundColor: t.colors.primarySoft,
-  },
-  prominentItem: {
-    flex: 1,
-    height: t.layout.tabBarHeight + RAISE,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    // Puts the label on the same baseline as the other tabs' labels.
-    paddingBottom: t.spacing.sm,
-  },
-  prominentButton: {
-    width: t.layout.scanButtonSize,
-    height: t.layout.scanButtonSize,
-    borderRadius: t.layout.scanButtonSize / 2,
-    backgroundColor: t.colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: t.shadows.floating,
-    borderWidth: 4,
-    borderColor: t.colors.background,
-  },
-}));
+const useStyles = makeStyles((t) => {
+  const dark = t.scheme === 'dark';
+  return {
+    wrap: {
+      backgroundColor: t.colors.background,
+      paddingTop: t.spacing.sm,
+      paddingHorizontal: t.spacing.lg,
+    },
+    dock: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: DOCK_HEIGHT,
+      paddingHorizontal: t.spacing.xs,
+      borderRadius: DOCK_HEIGHT / 2,
+      backgroundColor: dark ? '#13231C' : C.ink,
+      borderWidth: dark ? StyleSheet.hairlineWidth : 0,
+      borderColor: 'rgba(255, 255, 255, 0.10)',
+      boxShadow: dark ? 'none' : '0px 12px 28px rgba(7, 20, 15, 0.28)',
+    },
+    item: { flex: 1, height: DOCK_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+    pill: {
+      position: 'absolute',
+      top: 9,
+      bottom: 9,
+      left: 4,
+      right: 4,
+      borderRadius: 18,
+      backgroundColor: 'rgba(198, 244, 50, 0.14)',
+    },
+    label: {
+      position: 'absolute',
+      bottom: 13,
+      fontFamily,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.2,
+      color: C.lime,
+    },
+    scanSlot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    scan: {
+      width: SCAN_SIZE,
+      height: SCAN_SIZE,
+      borderRadius: SCAN_SIZE / 2,
+      backgroundColor: C.lime,
+      alignItems: 'center',
+      justifyContent: 'center',
+      boxShadow: '0px 0px 18px rgba(198, 244, 50, 0.45)',
+    },
+    scanFocused: { borderWidth: 3, borderColor: 'rgba(255, 255, 255, 0.85)' },
+  };
+});

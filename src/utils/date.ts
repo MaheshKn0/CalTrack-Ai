@@ -64,3 +64,14 @@ export function formatRelativeDay(key: string): string {
   const date = fromDateKey(key);
   return `${formatWeekday(date)}, ${formatShortDate(date)}`;
 }
+
+/** Monday of the week containing `key`. */
+export function startOfWeek(key: string): string {
+  const day = fromDateKey(key).getDay(); // 0 = Sunday
+  return addDays(key, -((day + 6) % 7));
+}
+
+/** Day of the month, e.g. "22". */
+export function dayOfMonth(key: string): string {
+  return String(fromDateKey(key).getDate());
+}

@@ -1,13 +1,14 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import Footprints from 'lucide-react-native/icons/footprints';
-import Sparkles from 'lucide-react-native/icons/sparkles';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { AppText, Card, ListRow, NumberPromptModal, Screen, Skeleton } from '@/components/common';
+import { Card, ListRow, NumberPromptModal, Screen, Skeleton } from '@/components/common';
 import { ActivityCard } from '@/components/dashboard/ActivityCard';
-import { CalorieSummaryCard } from '@/components/dashboard/CalorieSummaryCard';
+import { HomeHero } from '@/components/dashboard/HomeHero';
 import { MacroCard } from '@/components/dashboard/MacroCard';
+import { SectionTitle } from '@/components/dashboard/SectionTitle';
 import { DayMeals } from '@/components/food/DayMeals';
 import { useActivity, useChangeWater, useSetSteps, useWeights } from '@/features/activity/queries';
 import { syncSteps, useStepSyncStore } from '@/features/activity/step-sync';
@@ -15,11 +16,12 @@ import { useDaySummary } from '@/features/food-diary/queries';
 import { estimateStepCalories } from '@/features/nutrition/engine';
 import { useDailyTargets } from '@/features/nutrition/use-daily-targets';
 import { useProfile } from '@/features/profile';
+import { useStreak } from '@/features/streak/use-streak';
 import { haptics } from '@/services/haptics';
 import { showToast } from '@/services/toast';
 import { useSettingsStore } from '@/store/settings-store';
 import { makeStyles } from '@/theme';
-import { formatLongDate, getGreeting, todayKey } from '@/utils/date';
+import { todayKey } from '@/utils/date';
 import { formatInteger } from '@/utils/format';
 
 const timeFormatter = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
@@ -33,13 +35,14 @@ export default function HomeScreen() {
   const day = useDaySummary(date);
   const activity = useActivity(date);
   const weights = useWeights();
+  const streak = useStreak(resolved?.targets);
   const setSteps = useSetSteps();
   const changeWater = useChangeWater();
   const [editingSteps, setEditingSteps] = useState(false);
   const stepsSource = useSettingsStore((s) => s.stepsSource);
   const stepSync = useStepSyncStore();
   const autoSteps = stepsSource === 'health-connect';
-  const now = new Date();
+  const focused = useIsFocused();
 
   if (!profile || !resolved) return null;
 
@@ -75,35 +78,42 @@ export default function HomeScreen() {
     firstWeight && weightLogs.length > 1 ? profile.weightKg - firstWeight.weightKg : null;
 
   return (
-    <Screen title={getGreeting(now)} subtitle={formatLongDate(now)} testID="home-screen">
+    <Screen testID="home-screen">
+      {/* Light status bar icons over the dark hero, only while Home is visible. */}
+      {focused ? <StatusBar style="light" /> : null}
+      <HomeHero
+        streak={streak}
+        consumed={day.data?.totals.calories ?? 0}
+        target={resolved.targets.calories}
+        burned={burned}
+      />
+
       {day.data ? (
-        <>
-          <CalorieSummaryCard
-            consumed={day.data.totals.calories}
-            target={resolved.targets.calories}
-            burned={burned}
-          />
-          <MacroCard totals={day.data.totals} targets={resolved.targets} />
-        </>
+        <MacroCard totals={day.data.totals} targets={resolved.targets} />
       ) : (
         <Card style={styles.skeleton}>
-          <Skeleton height={120} />
           <Skeleton width="70%" />
           <Skeleton width="50%" />
         </Card>
       )}
 
       <View style={styles.section}>
-        <AppText variant="title3" accessibilityRole="header">
-          {"Today's meals"}
-        </AppText>
+        <SectionTitle
+          title="Today's meals"
+          meta={
+            day.data?.entries.length
+              ? `${day.data.entries.length} item${day.data.entries.length === 1 ? '' : 's'} · ${formatInteger(day.data.totals.calories)} kcal`
+              : 'Nothing logged yet'
+          }
+        />
         {day.data ? <DayMeals date={date} summary={day.data} /> : <Skeleton height={80} />}
       </View>
 
       <View style={styles.section}>
-        <AppText variant="title3" accessibilityRole="header">
-          Daily activity
-        </AppText>
+        <SectionTitle
+          title="Daily activity"
+          meta={`${Math.round(Math.min(steps / Math.max(1, profile.dailyStepsMin), 9.99) * 100)}% of steps goal`}
+        />
         <ActivityCard
           steps={steps}
           stepsGoal={profile.dailyStepsMin}
@@ -117,27 +127,19 @@ export default function HomeScreen() {
           onChangeWater={(deltaMl) => changeWater.mutate({ date, deltaMl })}
           onOpenWeight={() => router.push('/weight')}
         />
-      </View>
-
-      <Card padding="sm">
         {!autoSteps ? (
-          <ListRow
-            icon={Footprints}
-            tone="steps"
-            title="Track steps automatically"
-            subtitle="Connect Health Connect, no typing needed"
-            onPress={() => router.push('/settings/steps')}
-            testID="home-connect-steps"
-          />
+          <Card padding="sm">
+            <ListRow
+              icon={Footprints}
+              tone="steps"
+              title="Track steps automatically"
+              subtitle="Connect Health Connect, no typing needed"
+              onPress={() => router.push('/settings/steps')}
+              testID="home-connect-steps"
+            />
+          </Card>
         ) : null}
-        <ListRow
-          icon={Sparkles}
-          title="Ask the nutrition assistant"
-          subtitle="“How much protein is left today?”"
-          onPress={() => router.push('/assistant')}
-          testID="home-assistant"
-        />
-      </Card>
+      </View>
 
       <NumberPromptModal
         visible={editingSteps}
